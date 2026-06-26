@@ -11,7 +11,7 @@ function sanitizeIdentifier(base) {
 }
 
 // 既存テーブルと重複しない一意なテーブル名を生成する。
-async function uniqueTableName(base) {
+export async function uniqueTableName(base) {
     const existing = new Set(
         (await query("SELECT table_name FROM information_schema.tables WHERE table_schema='main';"))
             .map((r) => r.table_name)
@@ -24,7 +24,7 @@ async function uniqueTableName(base) {
 }
 
 // テーブルのジオメトリ列（型 GEOMETRY）を検出する。
-async function findGeometryColumn(table) {
+export async function findGeometryColumn(table) {
     const cols = await query(`PRAGMA table_info('${table}');`)
     const geom = cols.find((c) => String(c.type).toUpperCase() === 'GEOMETRY')
     return geom ? geom.name : null
@@ -83,4 +83,33 @@ export async function loadFile(file) {
     const [{ cnt }] = await query(`SELECT count(*) AS cnt FROM "${table}";`)
 
     return { name: table, geomColumn, featureCount: Number(cnt) }
+}
+
+// 任意の SELECT 文の結果をテーブル化してレイヤー化できる形で返す。
+// ジオメトリ列を含まない場合はエラーにする。
+// 戻り値: { name, geomColumn, featureCount }
+export async function loadSqlAsTable(sql, baseName = 'query') {
+    await getConnection() // Spatial ロード済みを保証
+
+    const trimmed = sql.trim().replace(/;\s*$/, '')
+    if (!/^select|^with/i.test(trimmed)) {
+        throw new Error('レイヤー化できるのは SELECT / WITH 文のみです')
+    }
+
+    const table = await uniqueTableName(baseName)
+    await query(`CREATE TABLE "${table}" AS ${trimmed};`)
+
+    const geomColumn = await findGeometryColumn(table)
+    if (!geomColumn) {
+        await query(`DROP TABLE IF EXISTS "${table}";`)
+        throw new Error('結果にジオメトリ列（GEOMETRY 型）が含まれていません')
+    }
+
+    const [{ cnt }] = await query(`SELECT count(*) AS cnt FROM "${table}";`)
+    return { name: table, geomColumn, featureCount: Number(cnt) }
+}
+
+// テーブルを削除する（レイヤー削除時に使用）。
+export async function dropTable(table) {
+    await query(`DROP TABLE IF EXISTS "${table}";`)
 }
