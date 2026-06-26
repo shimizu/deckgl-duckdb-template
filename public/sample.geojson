@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","geometry":{"type":"Point","coordinates":[139.7,35.68]},"properties":{"name":"tokyo","pop":1000}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[135.5,34.69]},"properties":{"name":"osaka","pop":800}}
+]}
